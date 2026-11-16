@@ -1,6 +1,7 @@
 """Own-app widget smoke tests using synthetic sessions, no external UI control."""
 import tkinter as tk
 import unittest
+from unittest.mock import patch
 
 import test_engine
 from app import App
@@ -123,6 +124,16 @@ class InterfaceTests(unittest.TestCase):
         app.tick()
         app.poll()
         self.assertEqual(list(app.tree.get_children()), [test_engine.B])
+
+    def test_periodic_refresh_waits_ten_minutes_after_completion(self):
+        app = self.app
+        app.last_refresh = 1000
+        with patch("app.time.monotonic", return_value=1599), patch.object(app, "refresh") as refresh:
+            app.tick()
+            refresh.assert_not_called()
+        with patch("app.time.monotonic", return_value=1600), patch.object(app, "refresh") as refresh:
+            app.tick()
+            refresh.assert_called_once()
 
     def test_first_startup_indexes_and_manual_refresh_finds_new_content(self):
         app = self.app

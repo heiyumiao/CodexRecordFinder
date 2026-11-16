@@ -21,6 +21,7 @@ BG = "#f4f6f8"
 INK = "#172b3a"
 MUTED = "#607483"
 GREEN = "#087f6c"
+AUTO_REFRESH_SECONDS = 10 * 60
 STATE = {1: "已归档", 0: "普通", -1: "状态未知"}
 ROLE = {"用户与回答": "dialogue", "仅用户": "user", "仅 Codex": "assistant", "含工具输出": "all"}
 MODE = {"全部关键词": "all", "任一关键词": "any", "完整短语": "phrase"}
@@ -100,7 +101,7 @@ class App:
         ttk.Button(source, text="选择目录", command=self.choose_home).pack(side="left", padx=8)
         self.refresh_button = ttk.Button(source, text="刷新索引  F5", command=self.change_home)
         self.refresh_button.pack(side="left")
-        ttk.Checkbutton(source, text="每分钟刷新", variable=self.auto_refresh).pack(side="left", padx=(12, 0))
+        ttk.Checkbutton(source, text="每 10 分钟刷新", variable=self.auto_refresh).pack(side="left", padx=(12, 0))
         self.stats = tk.StringVar(value="正在准备索引…")
         ttk.Label(outer, textvariable=self.stats, foreground=GREEN).pack(anchor="w", pady=(9, 13))
         searchbar = ttk.Frame(outer)
@@ -331,7 +332,7 @@ class App:
         self.worker("refresh", lambda: index.refresh(lambda s: self.events.put(("progress", None, s))))
 
     def tick(self):
-        if self.auto_refresh.get() and not self.refreshing and time.monotonic() - self.last_refresh > 50:
+        if self.auto_refresh.get() and not self.refreshing and time.monotonic() - self.last_refresh >= AUTO_REFRESH_SECONDS:
             self.refresh()
         self.root.after(60000, self.tick)
 
@@ -580,7 +581,7 @@ def main():
         root.withdraw()
         app = App(root, Index(args.home, args.cache))
         root.update_idletasks()
-        checks = dict(ok=True, version="0.6", python=sys.version.split()[0], sqlite=sqlite3.sqlite_version,
+        checks = dict(ok=True, version="0.7", python=sys.version.split()[0], sqlite=sqlite3.sqlite_version,
                       tk=root.tk.call("info", "patchlevel"), interface="loaded", all_message_hits=True)
         args.self_check.write_text(json.dumps(checks, ensure_ascii=False, indent=2), encoding="utf-8")
         root.destroy()
