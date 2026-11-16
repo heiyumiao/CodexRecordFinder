@@ -45,8 +45,9 @@ class App:
         self.hit_role = "dialogue"
         self.hit_mode = "all"
         self.refreshing = False
+        self.startup_refresh_pending = False
         self.last_refresh = 0
-        self.auto_refresh = tk.BooleanVar(value=False)
+        self.auto_refresh = tk.BooleanVar(value=True)
         root.title("Codex 记录搜索")
         root.geometry("1280x860")
         root.minsize(1000, 700)
@@ -207,7 +208,7 @@ class App:
         self.text.tag_configure("hit", background="#fff0a6", foreground="#49360b")
         self.text.tag_configure("currenthit", background="#ffc857", foreground="#342100")
         self.text.tag_configure("note", foreground=MUTED, font=("Microsoft YaHei UI", 9))
-        self.text.insert("1.0", "正在加载本机索引…\n\n已有索引会直接用于搜索；最新聊天可按 F5 更新。\n默认只搜索用户消息与 Codex 回答；错误日志和命令可切换“含工具输出”。")
+        self.text.insert("1.0", "正在加载本机索引…\n\n已有索引会直接用于搜索；新聊天会在后台自动更新，也可按 F5 刷新。\n默认只搜索用户消息与 Codex 回答；错误日志和命令可切换“含工具输出”。")
         self.text.configure(state="disabled")
         self.status = tk.StringVar(value="就绪")
         ttk.Label(outer, textvariable=self.status, foreground=MUTED, wraplength=1200).pack(anchor="w", pady=(10, 0))
@@ -237,7 +238,7 @@ class App:
                 kind, token, result = self.events.get_nowait()
                 if kind == "progress":
                     self.status.set(result)
-                elif kind == "cached_stats" and token is self.index:
+                elif kind == "cached_stats" and token == (self.index, self.last_refresh):
                     self.show_stats(result)
                 elif kind == "refresh":
                     self.refreshing = False
@@ -249,6 +250,9 @@ class App:
                     self.run_search()
                 elif kind == "search" and token == self.generation:
                     self.show_results(result)
+                    if self.startup_refresh_pending:
+                        self.startup_refresh_pending = False
+                        self.refresh()
                 elif kind == "detail" and token == self.detail_generation:
                     self.show_detail(result)
                 elif kind == "message_hits" and token == self.hit_generation:
@@ -309,10 +313,11 @@ class App:
 
     def startup(self):
         if self.index.has_index():
-            self.refresh_note = "正在使用已有索引；最新聊天请按 F5 更新，或勾选每分钟刷新。"
+            self.refresh_note = "正在使用已有索引，后台将自动更新最新聊天。"
+            self.startup_refresh_pending = True
             self.run_search()
             index = self.index
-            self.worker("cached_stats", index.stats, index)
+            self.worker("cached_stats", index.stats, (index, self.last_refresh))
         else:
             self.refresh()
 
@@ -387,7 +392,8 @@ class App:
         count = len(self.rows)
         self.result_count.set(f"{result['total']} 个结果" + (f"  /  已加载 {count}" if count < result["total"] else ""))
         self.more.configure(state="normal" if count < result["total"] else "disabled")
-        self.status.set(getattr(self, "refresh_note", "") or "索引已就绪。状态未知表示历史正文尚在，但缺少可靠的归档标记。")
+        self.status.set("后台正在增量更新，可继续搜索已有记录。" if self.refreshing else
+                        getattr(self, "refresh_note", "") or "索引已就绪。状态未知表示历史正文尚在，但缺少可靠的归档标记。")
         if self.rows:
             selected = previous if previous in self.rows else next(iter(self.rows))
             self.tree.selection_set(selected)
@@ -574,7 +580,7 @@ def main():
         root.withdraw()
         app = App(root, Index(args.home, args.cache))
         root.update_idletasks()
-        checks = dict(ok=True, version="0.5", python=sys.version.split()[0], sqlite=sqlite3.sqlite_version,
+        checks = dict(ok=True, version="0.6", python=sys.version.split()[0], sqlite=sqlite3.sqlite_version,
                       tk=root.tk.call("info", "patchlevel"), interface="loaded", all_message_hits=True)
         args.self_check.write_text(json.dumps(checks, ensure_ascii=False, indent=2), encoding="utf-8")
         root.destroy()

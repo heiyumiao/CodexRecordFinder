@@ -17,13 +17,13 @@ The desktop interface is currently in Simplified Chinese. Both English and Chine
 - Results default to the conversation's last update time, newest first. Update times appear in the result list; relevance sorting remains available as an option.
 - View highlighted matches, list every matching message in a conversation, and jump to its surrounding context.
 - Copy conversation IDs, reveal source files, and export complete indexed conversation text to Markdown.
-- Open existing indexes immediately without scanning source files on startup. Refresh incrementally with F5; automatic refresh every minute is optional and off by default.
+- Show saved search results first, then update the index in the background. Automatic incremental refresh every minute is enabled by default; F5 also refreshes immediately.
 - Keep all parsing, indexing, and searching on your own machine.
 
 ## Quick start
 
 1. Open `CodexRecordFinder.exe`. The app uses `CODEX_HOME` when set, otherwise `%USERPROFILE%\.codex`. Select another Codex data directory if needed.
-2. On first use, wait for the initial index. Large histories and tool logs may take several minutes. Later launches search the saved index immediately, without scanning source files. Press **F5** to include new or changed chats, or enable **Refresh every minute** (off by default). Until refreshed, results reflect the last index update.
+2. On first use, wait for the initial index. Large histories and tool logs may take several minutes. Later launches show saved search results first, then automatically check for new or changed chats in the background. You can search while this runs; results update when it finishes. **Refresh every minute** is enabled by default, and **F5** triggers an immediate refresh. While an update is pending, results may reflect the previous index.
 3. Enter a remembered phrase, keyword, or code fragment. The default scope covers user messages, Codex responses, titles, and project paths.
 4. Choose **Archived only** to show archived conversations only. Choose **Include tool output** to search commands, errors, and tool logs as well.
 5. Select a result to preview its context. **All matches** lists matching messages throughout the conversation, including messages outside the current preview page.
@@ -114,11 +114,11 @@ Tests use synthetic sessions and cover archived records, history database fallba
 ## Build a Windows executable
 
 ```powershell
-python -m pip install pyinstaller
-python -m PyInstaller --noconfirm --clean --onefile --windowed --name CodexRecordFinder app.py
+python -m pip install -r requirements-build.txt
+python build.py
 ```
 
-The executable is written to `dist/CodexRecordFinder.exe`.
+Run this on Windows using Python with Tkinter. The executable is written to `dist/CodexRecordFinder.exe`; use `python build.py --distpath .` to update the repository's packaged executable. PyInstaller bundles `app.py`, `engine.py`, the Python runtime, and required libraries into a single GUI executable, so users do not need Python installed. It extracts bundled runtime files to a temporary directory when launched, which adds some startup overhead independent of indexing. Local chats and index caches are not bundled.
 
 ## License
 

@@ -17,13 +17,13 @@
 - 搜索结果默认按聊天最后更新时间倒序排列，最新在前；结果列表显示时间，也可手动切换为按相关度排序。
 - 高亮命中内容，列出会话内所有匹配消息，直接跳转到上下文。
 - 复制会话 ID、定位源文件、将完整索引正文导出为 Markdown。
-- 启动时直接使用已有索引，不扫描源文件。按 F5 增量更新，也可开启每分钟自动刷新（默认关闭）。
+- 启动先显示已有索引的搜索结果，再后台增量更新；默认每分钟自动刷新，也可按 F5 立即更新。
 - 所有解析、索引和搜索均在本机进行。
 
 ## 快速开始
 
 1. 打开 `CodexRecordFinder.exe`。程序优先使用 `CODEX_HOME`，否则使用 `%USERPROFILE%\.codex`；也可以选择其他 Codex 数据目录。
-2. 仅首次使用需要等待索引，大量历史和工具日志可能需要数分钟。以后启动直接搜索已有索引，不再扫描源文件。按 **F5** 更新新增或变化的聊天，或勾选 **每分钟刷新**（默认关闭）。刷新之前，搜索结果反映上次索引时的内容。
+2. 仅首次使用需要等待索引，大量历史和工具日志可能需要数分钟。以后启动先显示已有索引的搜索结果，再自动在后台检查新增或变化的聊天，期间可以继续搜索，完成后自动更新结果。**每分钟刷新**默认开启，也可按 **F5** 立即刷新。后台更新完成前，结果可能仍是上次索引的内容。
 3. 输入记得的短语、关键词或代码。默认搜索用户消息、Codex 回答、会话标题和项目路径。
 4. 选择 **仅已归档** 可只看归档聊天；查找命令、报错或工具日志时选择 **含工具输出**。
 5. 选择结果查看上下文。**全部命中** 列出整段会话中的匹配消息，包括当前预览页之外的内容。
@@ -114,11 +114,11 @@ python -m unittest test_engine test_content test_ui -v
 ## 打包 Windows 程序
 
 ```powershell
-python -m pip install pyinstaller
-python -m PyInstaller --noconfirm --clean --onefile --windowed --name CodexRecordFinder app.py
+python -m pip install -r requirements-build.txt
+python build.py
 ```
 
-输出文件为 `dist/CodexRecordFinder.exe`。
+在 Windows 上使用带 Tkinter 的 Python 执行，输出文件为 `dist/CodexRecordFinder.exe`；使用 `python build.py --distpath .` 可更新仓库内的 EXE。PyInstaller 将 `app.py`、`engine.py`、Python 运行环境和所需依赖打包成单个无控制台窗口的程序，使用者不需要另装 Python。单文件程序启动时会将运行依赖解压到临时目录，因此还有少量与索引无关的启动开销。打包内容不包含本机聊天和索引缓存。
 
 ## 许可证
 

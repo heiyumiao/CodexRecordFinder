@@ -1,7 +1,6 @@
 """Own-app widget smoke tests using synthetic sessions, no external UI control."""
 import tkinter as tk
 import unittest
-from unittest.mock import patch
 
 import test_engine
 from app import App
@@ -79,17 +78,51 @@ class InterfaceTests(unittest.TestCase):
         self.assertEqual(app.sort.get(), "按最近更新")
         self.assertEqual(list(app.tree.get_children()), [test_engine.B, test_engine.A])
 
-    def test_cached_startup_searches_without_scanning_sources(self):
+    def test_cached_results_appear_before_background_refresh_and_then_update(self):
         app = self.app
+        self.fixture.write_rollout(self.fixture.active, test_engine.B, [("user", "background-new-content")])
+        pending = []
+        immediate_worker = app.worker
+
+        def hold_refresh(kind, fn, token=None):
+            if kind == "refresh":
+                self.assertTrue(app.rows, "Cached results must appear before refresh starts")
+                pending.append((kind, fn, token))
+            else:
+                immediate_worker(kind, fn, token)
+
+        app.worker = hold_refresh
         app.query.set("资金")
-        with patch.object(app.index, "discover", side_effect=AssertionError("Unexpected source scan")):
-            app.startup()
-            app.poll()
-            app.tick()
-        self.assertFalse(app.auto_refresh.get())
-        self.assertFalse(app.refreshing)
+        app.startup()
+        app.poll()
+        self.assertTrue(app.auto_refresh.get())
+        self.assertTrue(app.refreshing)
         self.assertEqual(list(app.tree.get_children()), [test_engine.B, test_engine.A])
-        self.assertIn("F5", app.status.get())
+        # Searching and the periodic timer remain usable while refresh is pending.
+        app.query.set("background-new-content")
+        app.run_search()
+        app.poll()
+        self.assertFalse(app.rows)
+        app.tick()
+        self.assertEqual(len(pending), 1)
+        immediate_worker(*pending.pop())
+        app.poll()
+        self.assertFalse(app.refreshing)
+        self.assertEqual(list(app.tree.get_children()), [test_engine.B])
+
+    def test_periodic_refresh_updates_new_content_and_can_be_disabled(self):
+        app = self.app
+        self.fixture.write_rollout(self.fixture.active, test_engine.B, [("user", "periodic-new-content")])
+        app.query.set("periodic-new-content")
+        app.auto_refresh.set(False)
+        app.tick()
+        app.run_search()
+        app.poll()
+        self.assertFalse(app.rows)
+        app.auto_refresh.set(True)
+        app.tick()
+        app.poll()
+        self.assertEqual(list(app.tree.get_children()), [test_engine.B])
 
     def test_first_startup_indexes_and_manual_refresh_finds_new_content(self):
         app = self.app
