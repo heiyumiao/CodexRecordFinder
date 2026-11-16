@@ -186,6 +186,7 @@ class Index:
         with self.connect() as db:
             db.executescript("""
                 PRAGMA journal_mode=WAL;
+                CREATE TABLE IF NOT EXISTS cache_metadata (key TEXT PRIMARY KEY, value TEXT);
                 CREATE TABLE IF NOT EXISTS sessions (
                     id TEXT PRIMARY KEY, title TEXT, cwd TEXT, archived INTEGER,
                     updated REAL, source TEXT, path TEXT, signature TEXT,
@@ -212,6 +213,12 @@ class Index:
                 yield db
         finally:
             db.close()
+
+    def has_index(self):
+        """Recognize both completed empty indexes and caches from older versions."""
+        with self.connect() as db:
+            return bool(db.execute("SELECT 1 FROM cache_metadata WHERE key='indexed'").fetchone()
+                        or db.execute("SELECT 1 FROM sessions LIMIT 1").fetchone())
 
     def discover(self, progress):
         sessions, warnings = {}, []
@@ -374,6 +381,8 @@ class Index:
                 for sid in old.keys() - sessions.keys():
                     db.execute("DELETE FROM messages WHERE session_id=?", (sid,))
                     db.execute("DELETE FROM sessions WHERE id=?", (sid,))
+                if not warnings:
+                    db.execute("INSERT OR REPLACE INTO cache_metadata VALUES('indexed', '1')")
                 db.commit()
         finally:
             if history:

@@ -104,6 +104,22 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(self.ids("ETF", archived=1), set())
         self.assertEqual(self.ids("ETF", archived=0), {A})
 
+    def test_reopened_and_legacy_cache_are_ready(self):
+        with self.index.connect() as db:
+            db.execute("DELETE FROM cache_metadata")
+        reopened = Index(self.home, self.index.cache)
+        self.assertTrue(reopened.has_index())
+        self.assertEqual({r["id"] for r in reopened.search("ETF", archived=1)["results"]}, {A})
+
+    def test_empty_index_completion_persists(self):
+        empty_home = self.root / "empty"
+        empty_home.mkdir()
+        cache = self.root / "empty.sqlite"
+        index = Index(empty_home, cache)
+        self.assertFalse(index.has_index())
+        index.refresh()
+        self.assertTrue(Index(empty_home, cache).has_index())
+
     def test_incomplete_line_does_not_break_scan(self):
         with self.active.open("a", encoding="utf-8") as out:
             out.write('{"incomplete":')

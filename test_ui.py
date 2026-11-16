@@ -1,6 +1,7 @@
 """Own-app widget smoke tests using synthetic sessions, no external UI control."""
 import tkinter as tk
 import unittest
+from unittest.mock import patch
 
 import test_engine
 from app import App
@@ -69,6 +70,7 @@ class InterfaceTests(unittest.TestCase):
         app.run_search()
         app.poll()
         self.assertEqual(list(app.tree.get_children()), [test_engine.B, test_engine.A])
+
         newest = app.rows[test_engine.B]
         self.assertIn(display_date(newest["updated"]), app.tree.item(test_engine.B, "text"))
         app.sort.set("按相关度")
@@ -76,6 +78,37 @@ class InterfaceTests(unittest.TestCase):
         app.poll()
         self.assertEqual(app.sort.get(), "按最近更新")
         self.assertEqual(list(app.tree.get_children()), [test_engine.B, test_engine.A])
+
+    def test_cached_startup_searches_without_scanning_sources(self):
+        app = self.app
+        app.query.set("资金")
+        with patch.object(app.index, "discover", side_effect=AssertionError("Unexpected source scan")):
+            app.startup()
+            app.poll()
+            app.tick()
+        self.assertFalse(app.auto_refresh.get())
+        self.assertFalse(app.refreshing)
+        self.assertEqual(list(app.tree.get_children()), [test_engine.B, test_engine.A])
+        self.assertIn("F5", app.status.get())
+
+    def test_first_startup_indexes_and_manual_refresh_finds_new_content(self):
+        app = self.app
+        with app.index.connect() as db:
+            db.execute("DELETE FROM messages")
+            db.execute("DELETE FROM sessions")
+            db.execute("DELETE FROM cache_metadata")
+        app.startup()
+        app.poll()
+        self.assertTrue(app.index.has_index())
+        self.assertTrue(app.rows)
+        self.fixture.write_rollout(self.fixture.active, test_engine.B, [("user", "fresh-startup-content")])
+        app.query.set("fresh-startup-content")
+        app.run_search()
+        app.poll()
+        self.assertFalse(app.rows)
+        app.refresh()
+        app.poll()
+        self.assertEqual(list(app.tree.get_children()), [test_engine.B])
 
 
 if __name__ == "__main__":
