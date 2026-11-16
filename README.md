@@ -72,6 +72,7 @@ Conversations are deduplicated by ID across these sources:
 - Existing transcript files are preferred over the history database. A session is not counted twice.
 - A file in `archived_sessions` is treated as archived even if database metadata is stale.
 - Conversations without reliable archive metadata are labeled **Unknown status** and remain searchable under **All records**.
+- The conversation details explain why archive status is unknown: history text survives without a matching metadata entry or transcript, only a title remains, the archive field is missing, or metadata could not be read. History messages alone do not prove whether a chat was archived or deleted. Refresh automatically resolves the status if reliable metadata or a transcript becomes available again; no full text rebuild is needed for that status change.
 - Metadata-only conversations can still be found by title or project path; the preview states when message text is unavailable.
 - Previews show up to 120 messages per page. Individual messages longer than 18,000 characters show an excerpt around a match. Markdown exports contain all indexed text, without preview pagination or excerpt limits.
 - Image/audio payloads, reasoning records, system instructions, and common automatically injected context are excluded from searchable message text.

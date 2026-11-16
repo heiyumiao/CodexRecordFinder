@@ -203,6 +203,8 @@ class Index:
                     INSERT INTO message_fts(message_fts,rowid,folded)
                     VALUES('delete',old.id,old.folded); END;
             """)
+            if "archive_reason" not in columns(db, "sessions"):
+                db.execute("ALTER TABLE sessions ADD COLUMN archive_reason TEXT NOT NULL DEFAULT ''")
 
     @contextmanager
     def connect(self):
@@ -222,6 +224,7 @@ class Index:
 
     def discover(self, progress):
         sessions, warnings = {}, []
+        metadata_failed = False
         # Honor sqlite_home without reading credentials or unrelated configuration.
         sqlite_home = Path(os.environ.get("CODEX_SQLITE_HOME", str(self.home))).expanduser()
         config = self.home / "config.toml"
@@ -246,11 +249,13 @@ class Index:
                         row = dict(row)
                         sid = row["id"]
                         sessions[sid] = dict(id=sid, title=row.get("name") or row.get("title") or "",
-                            cwd=row.get("cwd") or "", archived=int(row.get("archived") or 0),
+                            cwd=row.get("cwd") or "", archived=row["archived"] if row.get("archived") in (0, 1) else -1,
+                            archive_reason="会话元数据没有有效的归档标记。" if row.get("archived") not in (0, 1) else "",
                             updated=stamp(row.get("updated_at_ms") or row.get("updated_at")),
                             path=row.get("rollout_path") or "", source="仅元数据", signature="",
                             available=0)
             except (sqlite3.Error, OSError) as exc:
+                metadata_failed = True
                 warnings.append("读取会话元数据失败：" + str(exc))
         index = self.home / "session_index.jsonl"
         if index.is_file():
@@ -311,6 +316,16 @@ class Index:
                 if history:
                     history.close()
                 history = None
+        for data in sessions.values():
+            if data["archived"] != -1:
+                data["archive_reason"] = ""
+            elif metadata_failed:
+                data["archive_reason"] = "读取会话元数据失败，暂时无法核实归档状态。"
+            elif not data.get("archive_reason"):
+                data["archive_reason"] = (
+                    "历史正文仍在，但当前会话元数据和会话文件中没有对应记录，无法核实归档状态。"
+                    if data["source"] == "历史数据库" else
+                    "仅有标题索引，缺少会话元数据及会话文件，无法核实归档状态。")
         return sessions, history, warnings
 
     def refresh(self, progress=lambda message: None, force=False):
@@ -371,11 +386,12 @@ class Index:
                         data["updated"] = max(data.get("updated", 0), previous["updated"])
                     data["title"] = data.get("title") or "未命名会话 " + sid[:8]
                     data.setdefault("cwd", "")
-                    db.execute("""INSERT INTO sessions(id,title,cwd,archived,updated,source,path,signature,available)
-                        VALUES(:id,:title,:cwd,:archived,:updated,:source,:path,:signature,:available)
+                    db.execute("""INSERT INTO sessions(id,title,cwd,archived,updated,source,path,signature,available,archive_reason)
+                        VALUES(:id,:title,:cwd,:archived,:updated,:source,:path,:signature,:available,:archive_reason)
                         ON CONFLICT(id) DO UPDATE SET title=excluded.title,cwd=excluded.cwd,
                         archived=excluded.archived,updated=excluded.updated,source=excluded.source,
-                        path=excluded.path,signature=excluded.signature,available=excluded.available""", data)
+                        path=excluded.path,signature=excluded.signature,available=excluded.available,
+                        archive_reason=excluded.archive_reason""", data)
                     if number % 20 == 0:
                         db.commit()
                 for sid in old.keys() - sessions.keys():

@@ -125,6 +125,15 @@ class InterfaceTests(unittest.TestCase):
         app.poll()
         self.assertEqual(set(app.rows), {test_engine.A, test_engine.B, test_engine.C, test_engine.D, "orphan-id"})
 
+    def test_unknown_status_explains_missing_metadata(self):
+        app = self.app
+        app.archive.set("状态未知")
+        app.run_search()
+        app.poll()
+        app.select()
+        app.poll()
+        self.assertIn("没有对应记录", app.detail_info.get())
+
     def test_periodic_refresh_updates_new_content_and_can_be_disabled(self):
         app = self.app
         self.fixture.write_rollout(self.fixture.active, test_engine.B, [("user", "periodic-new-content")])

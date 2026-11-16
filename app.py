@@ -419,6 +419,9 @@ class App:
         self.current = self.rows[selected[0]]
         self.detail_title.set(self.current["title"])
         self.detail_info.set(f"{STATE.get(self.current['archived'], '状态未知')}  ·  {display_date(self.current['updated'])}  ·  {self.current['source']}\n{self.current['cwd'] or '项目路径未知'}")
+        if self.current["archived"] == -1:
+            reason = self.current.get("archive_reason") or "缺少可靠的归档标记；后台更新完成后可查看具体原因。"
+            self.detail_info.set(self.detail_info.get() + "\n状态说明：" + reason)
         self.load_detail()
         self.load_message_hits()
 
@@ -584,7 +587,7 @@ def main():
         root.withdraw()
         app = App(root, Index(args.home, args.cache))
         root.update_idletasks()
-        checks = dict(ok=True, version="0.8", python=sys.version.split()[0], sqlite=sqlite3.sqlite_version,
+        checks = dict(ok=True, version="0.9", python=sys.version.split()[0], sqlite=sqlite3.sqlite_version,
                       tk=root.tk.call("info", "patchlevel"), interface="loaded", all_message_hits=True)
         args.self_check.write_text(json.dumps(checks, ensure_ascii=False, indent=2), encoding="utf-8")
         root.destroy()

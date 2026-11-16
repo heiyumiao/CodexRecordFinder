@@ -104,6 +104,31 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(self.ids("ETF", archived=1), set())
         self.assertEqual(self.ids("ETF", archived=0), {A})
 
+    def test_unknown_status_reason_and_recovery_without_reindexing_messages(self):
+        row = self.index.search(archived=-1)["results"][0]
+        self.assertIn("没有对应记录", row["archive_reason"])
+        with closing(sqlite3.connect(self.home / "state_5.sqlite")) as state:
+            state.execute("INSERT INTO threads VALUES(?,?,?,?,?,?)",
+                          ("orphan-id", "recovered metadata", "", 1, 1793232000, ""))
+            state.commit()
+        result = self.index.refresh()
+        self.assertEqual(result["changed"], 0)
+        self.assertIn("orphan-id", self.ids("", archived=1))
+        self.assertNotIn("orphan-id", self.ids("", exclude_archived=True))
+        row = next(r for r in self.index.search()["results"] if r["id"] == "orphan-id")
+        self.assertEqual(row["archive_reason"], "")
+
+    def test_missing_archive_field_is_unknown_but_files_still_resolve_status(self):
+        with closing(sqlite3.connect(self.home / "state_5.sqlite")) as state:
+            state.execute("ALTER TABLE threads RENAME COLUMN archived TO old_archive_flag")
+            state.commit()
+        self.index.refresh()
+        self.assertEqual(self.ids("", archived=-1), {C, D, "orphan-id"})
+        self.assertEqual(self.ids("", archived=0), {B})
+        self.assertEqual(self.ids("", archived=1), {A})
+        row = next(r for r in self.index.search()["results"] if r["id"] == C)
+        self.assertIn("没有有效的归档标记", row["archive_reason"])
+
     def test_exclude_archived_keeps_unknown_and_filters_before_pagination(self):
         self.assertEqual(self.ids("", exclude_archived=True), {B, "orphan-id"})
         self.assertEqual(self.ids("资金", exclude_archived=True), {B})
