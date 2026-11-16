@@ -404,7 +404,7 @@ class Index:
             return [query.strip().casefold()] if query.strip() else []
         return list(dict.fromkeys((a or b).casefold() for a, b in re.findall(r'"([^"]+)"|(\S+)', query)))[:20]
 
-    def search(self, query="", archived=None, role="dialogue", mode="all", cwd="", after="", before="", sort="recent", limit=200, offset=0):
+    def search(self, query="", archived=None, role="dialogue", mode="all", cwd="", after="", before="", sort="recent", limit=200, offset=0, exclude_archived=False):
         terms = self.terms(query, mode)
         start = datetime.strptime(after, "%Y-%m-%d").replace(tzinfo=HK).timestamp() if after else None
         end = datetime.strptime(before, "%Y-%m-%d").replace(tzinfo=HK).timestamp() + 86400 if before else None
@@ -413,6 +413,7 @@ class Index:
         with self.connect() as db:
             sessions = {r["id"]: dict(r) for r in db.execute("SELECT * FROM sessions")
                         if (archived is None or r["archived"] == archived)
+                        and (not exclude_archived or r["archived"] != 1)
                         and (not cwd or cwd.casefold() in r["cwd"].casefold())
                         and (start is None or r["updated"] >= start)
                         and (end is None or r["updated"] < end)}

@@ -38,6 +38,8 @@
 | 完整短语 | 将整个输入作为一个连续片段匹配。 |
 | 用户与回答 | 搜索用户消息与 Codex 回答。 |
 | 含工具输出 | 同时搜索工具输入与输出。 |
+| 排除已归档 | 隐藏明确已归档的记录，保留普通记录和状态未知的记录。 |
+| 仅普通 | 只显示明确未归档的记录，不包含状态未知。 |
 | 状态未知 | 历史正文尚在，但缺少可靠的归档元数据。 |
 
 关键词用空格分隔，双引号可固定多词短语。最多处理 20 个搜索项。日期按会话最后更新时间筛选，使用香港时间（UTC+8），包含起止日期当天。
@@ -95,6 +97,7 @@
 python app.py
 python app.py --cli --refresh "ETF 资金"
 python app.py --cli --archived-only "关键词"
+python app.py --cli --exclude-archived "关键词"
 python app.py --cli --include-tools "Traceback"
 python app.py --stats --refresh
 python app.py --cli --rebuild --stats

@@ -38,6 +38,8 @@ The desktop interface is currently in Simplified Chinese. Both English and Chine
 | Exact phrase | Match the entire input as one continuous substring. |
 | User and Codex messages | Search user messages and Codex responses. |
 | Include tool output | Also include tool input and output. |
+| Exclude archived | Hide confirmed archived conversations; keep active conversations and those with unknown archive status. |
+| Active only | Show only conversations known to be active; exclude unknown archive status. |
 | Unknown status | History exists, but reliable archive metadata is unavailable. |
 
 Separate keywords with spaces. Use double quotes to keep multiple words together. Searches accept up to 20 terms. Date filters use the conversation's last update time in Hong Kong time (UTC+8), with both dates inclusive.
@@ -95,6 +97,7 @@ Use Python 3.11+ with Tkinter and SQLite built with FTS5 trigram support (SQLite
 python app.py
 python app.py --cli --refresh "search history"
 python app.py --cli --archived-only "keyword"
+python app.py --cli --exclude-archived "keyword"
 python app.py --cli --include-tools "Traceback"
 python app.py --stats --refresh
 python app.py --cli --rebuild --stats

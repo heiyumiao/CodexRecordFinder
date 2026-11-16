@@ -25,7 +25,7 @@ AUTO_REFRESH_SECONDS = 10 * 60
 STATE = {1: "已归档", 0: "普通", -1: "状态未知"}
 ROLE = {"用户与回答": "dialogue", "仅用户": "user", "仅 Codex": "assistant", "含工具输出": "all"}
 MODE = {"全部关键词": "all", "任一关键词": "any", "完整短语": "phrase"}
-ARCHIVE = {"全部记录": None, "仅已归档": 1, "仅普通": 0, "状态未知": -1}
+ARCHIVE = {"全部记录": None, "排除已归档": None, "仅已归档": 1, "仅普通": 0, "状态未知": -1}
 
 
 class App:
@@ -369,6 +369,7 @@ class App:
         self.generation += 1
         self.status.set("正在搜索…")
         args = dict(query=self.query.get(), archived=ARCHIVE[self.archive.get()], role=ROLE[self.role.get()],
+                    exclude_archived=self.archive.get() == "排除已归档",
                     mode=MODE[self.mode.get()], cwd=self.cwd.get(), after=self.after.get().strip(), before=self.before.get().strip(),
                     sort="recent" if self.sort.get() == "按最近更新" else "relevance", limit=self.limit)
         index = self.index
@@ -568,7 +569,9 @@ def main():
     parser.add_argument("--home", type=Path, default=default_home())
     parser.add_argument("--cache", type=Path)
     parser.add_argument("--cli", action="store_true", help="命令行 JSON 搜索")
-    parser.add_argument("--archived-only", action="store_true")
+    archive_filter = parser.add_mutually_exclusive_group()
+    archive_filter.add_argument("--archived-only", action="store_true")
+    archive_filter.add_argument("--exclude-archived", action="store_true", help="排除已归档，保留普通和状态未知记录")
     parser.add_argument("--include-tools", action="store_true")
     parser.add_argument("--refresh", action="store_true", help="搜索前增量刷新")
     parser.add_argument("--rebuild", action="store_true", help="强制重建每个会话")
@@ -581,7 +584,7 @@ def main():
         root.withdraw()
         app = App(root, Index(args.home, args.cache))
         root.update_idletasks()
-        checks = dict(ok=True, version="0.7", python=sys.version.split()[0], sqlite=sqlite3.sqlite_version,
+        checks = dict(ok=True, version="0.8", python=sys.version.split()[0], sqlite=sqlite3.sqlite_version,
                       tk=root.tk.call("info", "patchlevel"), interface="loaded", all_message_hits=True)
         args.self_check.write_text(json.dumps(checks, ensure_ascii=False, indent=2), encoding="utf-8")
         root.destroy()
@@ -593,6 +596,7 @@ def main():
         else:
             stats = index.stats()
         result = stats if args.stats else index.search(args.query, archived=1 if args.archived_only else None,
+                                                       exclude_archived=args.exclude_archived,
                                                        role="all" if args.include_tools else "dialogue")
         if sys.stdout:
             sys.stdout.reconfigure(encoding="utf-8")
@@ -609,6 +613,8 @@ def main():
         app.query.set(args.query)
     if args.archived_only:
         app.archive.set("仅已归档")
+    elif args.exclude_archived:
+        app.archive.set("排除已归档")
     root.mainloop()
 
 

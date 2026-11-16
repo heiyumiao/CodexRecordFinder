@@ -104,6 +104,16 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(self.ids("ETF", archived=1), set())
         self.assertEqual(self.ids("ETF", archived=0), {A})
 
+    def test_exclude_archived_keeps_unknown_and_filters_before_pagination(self):
+        self.assertEqual(self.ids("", exclude_archived=True), {B, "orphan-id"})
+        self.assertEqual(self.ids("资金", exclude_archived=True), {B})
+        self.assertEqual(self.ids("遗留缓存", exclude_archived=True), {"orphan-id"})
+        self.assertEqual(self.ids("无正文标题", exclude_archived=True), set())
+        first = self.index.search(exclude_archived=True, limit=1)
+        second = self.index.search(exclude_archived=True, limit=1, offset=1)
+        self.assertEqual(first["total"], 2)
+        self.assertEqual({first["results"][0]["id"], second["results"][0]["id"]}, {B, "orphan-id"})
+
     def test_reopened_and_legacy_cache_are_ready(self):
         with self.index.connect() as db:
             db.execute("DELETE FROM cache_metadata")

@@ -111,6 +111,20 @@ class InterfaceTests(unittest.TestCase):
         self.assertFalse(app.refreshing)
         self.assertEqual(list(app.tree.get_children()), [test_engine.B])
 
+    def test_exclude_archived_filter_keeps_unknown_and_reset_restores_all(self):
+        app = self.app
+        app.archive.set("排除已归档")
+        app.run_search()
+        app.poll()
+        self.assertEqual(set(app.rows), {test_engine.B, "orphan-id"})
+        app.archive.set("仅普通")
+        app.run_search()
+        app.poll()
+        self.assertEqual(set(app.rows), {test_engine.B})
+        app.reset_filters()
+        app.poll()
+        self.assertEqual(set(app.rows), {test_engine.A, test_engine.B, test_engine.C, test_engine.D, "orphan-id"})
+
     def test_periodic_refresh_updates_new_content_and_can_be_disabled(self):
         app = self.app
         self.fixture.write_rollout(self.fixture.active, test_engine.B, [("user", "periodic-new-content")])
