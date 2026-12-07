@@ -83,10 +83,13 @@ class SearchTests(unittest.TestCase):
         part = self.home / "sessions" / f"rollout-2026-10-30T12-00-00-{B}_{fragment_id}.jsonl"
         self.write_rollout(part, B, [("user", "普通聊天股票资金"), ("assistant", "错误处理 ERROR"),
                                      ("user", "续接问题"), ("assistant", "续接完整答案")])
+        self.add_history(fragment_id, 1, {"type": "agentMessage", "text": "续接完整答案"})
         with closing(sqlite3.connect(self.home / "state_5.sqlite")) as state:
             state.execute("UPDATE threads SET rollout_path=? WHERE id=?", (str(part), B))
             state.commit()
-        (self.home / "session_index.jsonl").write_text(json.dumps({"id": B, "thread_name": "stale title"}), encoding="utf-8")
+        (self.home / "session_index.jsonl").write_text(
+            json.dumps({"id": B, "thread_name": "stale title"}) + "\n" +
+            json.dumps({"id": fragment_id, "thread_name": "fragment copy"}), encoding="utf-8")
         # Simulate a ghost record produced by older versions of this app.
         with self.index.connect() as db:
             db.execute("INSERT INTO sessions(id,title,archived) VALUES(?,?,0)", (fragment_id, "wrong fragment"))

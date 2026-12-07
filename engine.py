@@ -301,6 +301,7 @@ class Index:
             except (sqlite3.Error, OSError) as exc:
                 metadata_failed = True
                 warnings.append("读取会话元数据失败：" + str(exc))
+        metadata_ids = set(sessions)
         index = self.home / "session_index.jsonl"
         if index.is_file():
             try:
@@ -318,6 +319,7 @@ class Index:
         # Paths, rather than possibly stale DB flags, determine archive status for files.
         paths = {}
         seen_paths = set()
+        fragment_aliases = set()
         def add_path(path, archived):
             key = path_key(path)
             if key in seen_paths:
@@ -326,6 +328,9 @@ class Index:
             if sid:
                 paths.setdefault(sid, []).append((path, archived))
                 seen_paths.add(key)
+                ids = UUID.findall(path.stem)
+                if len(ids) == 2 and ids[0] == sid and ids[1] != sid:
+                    fragment_aliases.add(ids[1])
 
         for name, archived in (("sessions", 0), ("archived_sessions", 1)):
             root = self.home / name
@@ -350,6 +355,12 @@ class Index:
                 signature = "parts-v1:" + hashlib.sha256(json.dumps(stamps).encode()).hexdigest()
             data.update(path=str(path), archived=archived, source="会话文件", available=1,
                         signature=signature, rollout_paths=[p for p, _ in parts])
+        # History projections may also use a continuation ID. A verified file
+        # header maps those copies to their canonical chat; real metadata wins
+        # if a suffix is also registered as a separate chat.
+        fragment_aliases.difference_update(metadata_ids)
+        for alias in fragment_aliases:
+            sessions.pop(alias, None)
         # New desktop versions retain normalized messages even after rollout removal.
         history_path = sqlite_home / "thread_history_1.sqlite"
         history = None
@@ -365,7 +376,7 @@ class Index:
                 created = "MAX(created_at_ms)" if "created_at_ms" in fields else "0"
                 for row in history.execute(f"SELECT thread_id,COUNT(*),MAX(rollout_ordinal),{update},{created} FROM thread_items GROUP BY thread_id"):
                     sid, count, ordinal, changed, timestamp = row
-                    if sid in paths:
+                    if sid in paths or sid in fragment_aliases:
                         continue
                     data = sessions.setdefault(sid, dict(id=sid, title="", cwd="", archived=-1, updated=0))
                     data.update(source="历史数据库", path=str(history_path), available=1,

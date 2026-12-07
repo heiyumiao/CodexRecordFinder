@@ -71,6 +71,7 @@ Conversations are deduplicated by ID across these sources:
 
 - Existing transcript files are preferred over the history database. A session is not counted twice.
 - Resumed chats can have multiple transcript files. The app reads the real chat ID from each file's header, combines continuation files in order, and removes identical overlapping messages across files. A continuation suffix is never used as the chat ID. Current conversation metadata takes precedence over older title-index entries. Updating an older cache automatically merges these fragments and removes obsolete fragment-only search entries.
+- When a transcript header identifies a continuation ID as belonging to the same chat, its duplicate history-database entry is also excluded. Separately registered chats are preserved even if their IDs appear in another file's name.
 - A file in `archived_sessions` is treated as archived even if database metadata is stale.
 - Conversations without reliable archive metadata are labeled **Unknown status** and remain searchable under **All records**.
 - The conversation details explain why archive status is unknown: history text survives without a matching metadata entry or transcript, only a title remains, the archive field is missing, or metadata could not be read. History messages alone do not prove whether a chat was archived or deleted. Refresh automatically resolves the status if reliable metadata or a transcript becomes available again; no full text rebuild is needed for that status change.
