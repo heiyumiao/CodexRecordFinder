@@ -113,6 +113,50 @@ def text_value(value):
     return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
 
 
+def rollout_identity(path):
+    """The UUID suffix of a resumed rollout is not necessarily its chat ID."""
+    with Path(path).open("r", encoding="utf-8-sig", errors="replace") as stream:
+        for _ in range(16):
+            line = stream.readline(65536)
+            if not line:
+                break
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(row, dict) and row.get("type") == "session_meta":
+                meta = row.get("payload") or {}
+                for key in ("session_id", "id"):
+                    sid = meta.get(key)
+                    if isinstance(sid, str) and UUID.fullmatch(sid):
+                        return sid
+    ids = UUID.findall(Path(path).stem)
+    return ids[0] if ids else None
+
+
+def path_key(path):
+    return str(Path(path).resolve()).removeprefix("\\\\?\\").casefold()
+
+
+def rollout_parts_data(paths):
+    """Combine continuation files; retain repeat messages within each fragment."""
+    meta, merged, seen = {}, [], set()
+    latest = 0.0
+    for path in paths:
+        part_meta, messages, updated = rollout_data(path)
+        meta.update(part_meta)
+        latest = max(latest, updated)
+        part_keys = set()
+        for _, role, body, ts in messages:
+            key = (role, ts, body)
+            if not ts or key not in seen:
+                merged.append((len(merged) + 1, role, body, ts))
+            if ts:
+                part_keys.add(key)
+        seen.update(part_keys)
+    return meta, merged, latest
+
+
 def rollout_data(path):
     """Stream JSONL. Prefer response items; event messages are a legacy fallback."""
     meta, primary, fallback = {}, [], []
@@ -267,29 +311,45 @@ class Index:
                     if sid not in sessions:
                         sessions[sid] = dict(id=sid, title="", cwd="", archived=-1,
                             updated=0, path="", source="仅元数据", signature="", available=0)
-                    if row.get("thread_name"):
+                    if row.get("thread_name") and not sessions[sid].get("title"):
                         sessions[sid]["title"] = row["thread_name"]
             except OSError as exc:
                 warnings.append("读取标题索引失败：" + str(exc))
         # Paths, rather than possibly stale DB flags, determine archive status for files.
         paths = {}
+        seen_paths = set()
+        def add_path(path, archived):
+            key = path_key(path)
+            if key in seen_paths:
+                return
+            sid = rollout_identity(path)
+            if sid:
+                paths.setdefault(sid, []).append((path, archived))
+                seen_paths.add(key)
+
         for name, archived in (("sessions", 0), ("archived_sessions", 1)):
             root = self.home / name
             if root.is_dir():
                 for path in root.rglob("*.jsonl"):
-                    ids = UUID.findall(path.stem)
-                    if ids:
-                        paths[ids[-1]] = (path, archived)
+                    add_path(path, archived)
         for sid, data in list(sessions.items()):
             p = Path(data["path"]) if data["path"] else None
-            if sid not in paths and p and p.is_file():
+            if p and p.is_file():
                 archived = 1 if "archived_sessions" in p.parts else data["archived"]
-                paths[sid] = (p, archived)
-        for sid, (path, archived) in paths.items():
+                add_path(p, archived)
+        for sid, parts in paths.items():
             data = sessions.setdefault(sid, dict(id=sid, title="", cwd="", updated=0))
+            parts.sort(key=lambda part: (part[0].name, path_key(part[0])))
+            selected = next((part for part in parts if data.get("path") and
+                             path_key(part[0]) == path_key(data["path"])), parts[-1])
+            path, archived = selected
             stat = path.stat()
+            signature = f"file:{stat.st_mtime_ns}:{stat.st_size}"
+            if len(parts) > 1:
+                stamps = [(path_key(p), p.stat().st_mtime_ns, p.stat().st_size) for p, _ in parts]
+                signature = "parts-v1:" + hashlib.sha256(json.dumps(stamps).encode()).hexdigest()
             data.update(path=str(path), archived=archived, source="会话文件", available=1,
-                        signature=f"file:{stat.st_mtime_ns}:{stat.st_size}")
+                        signature=signature, rollout_paths=[p for p, _ in parts])
         # New desktop versions retain normalized messages even after rollout removal.
         history_path = sqlite_home / "thread_history_1.sqlite"
         history = None
@@ -345,7 +405,9 @@ class Index:
                     if need:
                         try:
                             if data["source"] == "会话文件":
-                                meta, messages, updated = rollout_data(data["path"])
+                                part_paths = data.get("rollout_paths", [data["path"]])
+                                meta, messages, updated = (rollout_parts_data(part_paths) if len(part_paths) > 1
+                                                           else rollout_data(part_paths[0]))
                                 data["cwd"] = meta.get("cwd") or data.get("cwd", "")
                                 data["title"] = data.get("title") or meta.get("title", "")
                                 data["updated"] = max(data.get("updated", 0), updated)

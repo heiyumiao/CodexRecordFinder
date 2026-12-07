@@ -134,6 +134,19 @@ class InterfaceTests(unittest.TestCase):
         app.poll()
         self.assertIn("没有对应记录", app.detail_info.get())
 
+    def test_open_continuation_result_uses_real_chat_id(self):
+        part = self.fixture.home / "sessions" / f"rollout-2026-10-30-{test_engine.B}_{test_engine.D}.jsonl"
+        self.fixture.write_rollout(part, test_engine.B, [("user", "continued-chat-needle")])
+        self.fixture.index.refresh()
+        app = self.app
+        app.show_results(self.fixture.index.search("continued-chat-needle"))
+        app.select()
+        app.poll()
+        self.assertEqual(app.detail_title.get(), "活跃会话")
+        with patch("app.os.startfile", create=True) as launch:
+            app.open_codex()
+            launch.assert_called_once_with("codex://threads/" + test_engine.B)
+
     def test_periodic_refresh_updates_new_content_and_can_be_disabled(self):
         app = self.app
         self.fixture.write_rollout(self.fixture.active, test_engine.B, [("user", "periodic-new-content")])

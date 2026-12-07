@@ -78,6 +78,42 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(self.ids("秘密注入词"), set())
         self.assertEqual(self.ids("重复副本不应索引"), set())
 
+    def test_continuation_files_use_real_chat_id_and_merge_all_parts(self):
+        fragment_id = "55555555-5555-4555-8555-555555555555"
+        part = self.home / "sessions" / f"rollout-2026-10-30T12-00-00-{B}_{fragment_id}.jsonl"
+        self.write_rollout(part, B, [("user", "普通聊天股票资金"), ("assistant", "错误处理 ERROR"),
+                                     ("user", "续接问题"), ("assistant", "续接完整答案")])
+        with closing(sqlite3.connect(self.home / "state_5.sqlite")) as state:
+            state.execute("UPDATE threads SET rollout_path=? WHERE id=?", (str(part), B))
+            state.commit()
+        (self.home / "session_index.jsonl").write_text(json.dumps({"id": B, "thread_name": "stale title"}), encoding="utf-8")
+        # Simulate a ghost record produced by older versions of this app.
+        with self.index.connect() as db:
+            db.execute("INSERT INTO sessions(id,title,archived) VALUES(?,?,0)", (fragment_id, "wrong fragment"))
+        self.assertEqual(self.index.refresh()["changed"], 1)
+        self.assertEqual(self.ids("续接完整答案"), {B})
+        self.assertNotIn(fragment_id, self.ids(""))
+        row = self.index.search("续接完整答案")["results"][0]
+        self.assertEqual(row["title"], "活跃会话")
+        self.assertEqual(row["path"], str(part))
+        self.assertEqual(self.index.messages(B)["total"], 4)
+        self.assertEqual(self.index.refresh()["changed"], 0)
+        target = self.root / "merged.md"
+        self.index.export(B, target)
+        self.assertIn("普通聊天股票资金", target.read_text(encoding="utf-8"))
+        self.assertIn("续接完整答案", target.read_text(encoding="utf-8"))
+        # A change to an earlier fragment must invalidate the merged cache too.
+        self.write_rollout(self.active, B, [("user", "较早片段更新")])
+        self.assertEqual(self.index.refresh()["changed"], 1)
+        self.assertEqual(self.ids("较早片段更新"), {B})
+
+    def test_header_identity_overrides_filename_and_preserves_separate_chats(self):
+        fragment = self.home / "sessions" / f"rollout-2026-10-30-{D}_{C}.jsonl"
+        self.write_rollout(fragment, B, [("user", "header identity message")])
+        self.index.refresh()
+        self.assertEqual(self.ids("header identity message"), {B})
+        self.assertEqual(self.ids("归档数据库独有内容龙"), {C})
+
     def test_case_modes_phrases_and_literal_symbols(self):
         self.assertEqual(self.ids("ALPHA beta"), {A})
         self.assertEqual(self.ids("龙 ErrorNeedle", mode="any"), {A, C})
